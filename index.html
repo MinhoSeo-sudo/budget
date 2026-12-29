@@ -283,7 +283,7 @@ D.stocks=D.stocks||[];D.trades=D.trades||[];
 let PR; try{PR=JSON.parse(localStorage.getItem(LSP))}catch(e){}
 PR=Object.assign({t:0,fx:0,p:{}},PR||{});
 let SY; try{SY=JSON.parse(localStorage.getItem(LSS))}catch(e){}
-SY=Object.assign({owner:'',repo:'budget-data',path:'data.json',token:'',last:0,dirty:false},SY||{});
+SY=Object.assign({owner:location.hostname.endsWith('.github.io')?location.hostname.split('.')[0]:'',repo:'budget-data',path:'data.json',token:'',last:0,dirty:false},SY||{});
 const saveSync=()=>{try{localStorage.setItem(LSS,JSON.stringify(SY))}catch(e){}};
 function save(sync=true){
   try{localStorage.setItem(LS,JSON.stringify(D))}catch(e){toast('이 기기에 저장하지 못했습니다')}
