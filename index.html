@@ -827,6 +827,16 @@ async function loadPrices(){
     PR=Object.assign({t:0,fx:0,p:{}},d);localStorage.setItem(LSP,JSON.stringify(PR));if(!form)render()}catch(e){}
 }
 setInterval(()=>{if(!document.hidden)loadPrices()},180000);
+/* 종목 목록이 바뀌었을 때만 stocks.json을 고쳐 적는다. 이 파일이 바뀌면 시세 작업이 바로 한 번 돈다. */
+async function pushStockList(){
+  const sig=live(D.stocks).map(s=>s.mkt+':'+s.code).sort().join(',');
+  if(sig===(SY.sig||''))return;
+  try{const u=`${ghBase()}/contents/stocks.json`,r=await fetch(u+'?t='+Date.now(),{headers:ghH(),cache:'no-store'});let sha;
+    if(r.ok){const j=await r.json();sha=j.sha;if(b64d(j.content||'')===sig){SY.sig=sig;saveSync();return}}else if(r.status!==404)return;
+    const body={message:'종목 목록 변경',content:b64e(sig)};if(sha)body.sha=sha;
+    const w=await fetch(u,{method:'PUT',headers:{...ghH(),'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(w.ok){SY.sig=sig;saveSync()}}catch(e){}
+}
 let syncing=false,again=false,syncT;
 function queueSync(){clearTimeout(syncT);syncT=setTimeout(()=>sync(),1200)}
 async function sync(loud){
@@ -847,7 +857,7 @@ async function sync(loud){
     }
     SY.dirty=false;SY.last=Date.now();saveSync();syncState='idle';syncMsg='동기화했습니다.';if(loud)toast('동기화했습니다');
   }catch(e){syncState='err';syncMsg=navigator.onLine===false?'오프라인입니다. 연결되면 자동으로 다시 시도합니다.':(e.message||'동기화하지 못했습니다.');if(loud)toast('동기화 실패')}
-  syncing=false;if(!form)render();loadPrices();
+  syncing=false;if(!form)render();if(syncState==='idle')pushStockList();loadPrices();
   if(again){again=false;queueSync()}
 }
 window.addEventListener('online',()=>sync());
