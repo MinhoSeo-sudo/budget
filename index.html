@@ -314,11 +314,11 @@ const fxRate=()=>PR.fx||0;
 const sname=s=>s.name||(PR.p[s.code]&&PR.p[s.code].name)||s.code;
 function hold(s){
   const tr=live(D.trades).filter(t=>t.sid===s.id).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:(a.u||0)-(b.u||0));
-  let q=+s.qty||0,cost=q*(+s.avg||0),real=0;
-  for(const t of tr){ if(t.side==='buy'){q+=t.q;cost+=t.q*t.p} else{const a=q?cost/q:0,n=Math.min(t.q,q);q-=n;cost-=a*n;real+=(t.p-a)*n} }
-  q=+q.toFixed(6);if(!q)cost=0;
+  const fxN=fxRate(),us=isUS(s);let q=+s.qty||0,cost=q*(+s.avg||0),real=0,costK=us?cost*(+s.afx||fxN):cost;
+  for(const t of tr){ if(t.side==='buy'){q+=t.q;cost+=t.q*t.p;costK+=t.q*t.p*(us?(t.fx>1?t.fx:fxN):1)} else{const a=q?cost/q:0,aK=q?costK/q:0,n=Math.min(t.q,q);q-=n;cost-=a*n;costK-=aK*n;real+=(t.p-a)*n} }
+  q=+q.toFixed(6);if(!q)cost=costK=0;
   const pi=PR.p[s.code],lv=!!(pi&&pi.price>0),price=lv?pi.price:(+s.manual||(q?cost/q:+s.avg||0)),k=isUS(s)?fxRate():1;
-  return {q,avg:q?cost/q:0,cost,price,val:q*price,valK:q*price*k,gain:q*price-cost,gainK:(q*price-cost)*k,costK:cost*k,rate:cost?(q*price-cost)/cost*100:0,real,lv,chg:lv?pi.chg:null,tr};
+  return {q,avg:q?cost/q:0,cost,price,val:q*price,valK:q*price*k,gain:q*price-cost,gainK:q*price*k-costK,costK,rate:cost?(q*price-cost)/cost*100:0,rateK:costK?(q*price*k-costK)/costK*100:0,real,lv,chg:lv?pi.chg:null,tr};
 }
 function stockTotal(){let v=0,c=0,n=0;for(const s of live(D.stocks)){const h=hold(s);if(!h.q)continue;v+=h.valK;c+=h.costK;n++}return{v,c,n,gain:v-c,rate:c?(v-c)/c*100:0}}
 const ptime=()=>{if(!PR.t)return '';const d=new Date(PR.t);return `${d.getMonth()+1}.${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
@@ -532,7 +532,7 @@ function vStock(){
   const rows=ss.map(s=>{const h=hold(s),us=isUS(s);
     return `<button class="row" data-act="stock" data-id="${s.id}"><span class="ic">${us?'🇺🇸':'🇰🇷'}</span>
       <span class="mid"><b>${esc(sname(s))}${h.lv?'':'<span class="tag">시세 없음</span>'}</b><span class="num">${qfmt(h.q)}주 · 현재가 ${money(h.price,us)}${h.chg!=null?` (${sgn(h.chg,v=>v.toFixed(2)+'%')})`:''}</span></span>
-      <span class="amt num">${won(h.valK)}<small class="${ud(h.gain)}">${sgn(h.gainK)} (${sgn(h.rate,v=>v.toFixed(1)+'%')})</small></span></button>`}).join('');
+      <span class="amt num">${won(h.valK)}<small class="${ud(h.gainK)}">${sgn(h.gainK)} (${sgn(h.rateK,v=>v.toFixed(1)+'%')})</small></span></button>`}).join('');
   return `<section class="card hero2"><p class="small muted">주식 평가액</p><p class="big num">${won(st.v)}</p>
     <div class="grid2"><div><span>평가손익</span><b class="num ${ud(st.gain)}">${sgn(st.gain)}</b></div><div><span>수익률</span><b class="num ${ud(st.gain)}">${sgn(st.rate,v=>v.toFixed(2)+'%')}</b></div>
     <div><span>매입 금액</span><b class="num">${won(st.c)}</b></div><div><span>종목 수</span><b class="num">${st.n}</b></div></div>
@@ -545,21 +545,22 @@ function stockDetail(id){
   openSheet(sname(s),`<p class="small muted">${us?'미국':'국내'} · ${esc(s.code)}${h.lv?` · ${ptime()} 시세`:' · 시세를 받지 못해 입력한 가격으로 계산'}</p>
     <div class="grid2" style="margin-top:14px"><div><span>현재가</span><b class="num">${money(h.price,us)}</b></div><div><span>평균 매입가</span><b class="num">${money(h.avg,us)}</b></div>
     <div><span>보유 수량</span><b class="num">${qfmt(h.q)}주</b></div><div><span>평가 금액</span><b class="num">${won(h.valK)}</b></div>
-    <div><span>평가손익</span><b class="num ${ud(h.gain)}">${sgn(h.gain,v=>money(v,us))} (${sgn(h.rate,v=>v.toFixed(2)+'%')})</b></div><div><span>실현손익</span><b class="num ${ud(h.real)}">${sgn(h.real,v=>money(v,us))}</b></div></div>
+    <div><span>평가손익</span><b class="num ${ud(h.gain)}">${sgn(h.gain,v=>money(v,us))} (${sgn(h.rate,v=>v.toFixed(2)+'%')})</b></div><div><span>실현손익</span><b class="num ${ud(h.real)}">${sgn(h.real,v=>money(v,us))}</b></div>${us?`<div style="grid-column:1/-1"><span>원화 기준 평가손익 (환율 변동 포함)</span><b class="num ${ud(h.gainK)}">${sgn(h.gainK)} (${sgn(h.rateK,v=>v.toFixed(2)+'%')})</b></div>`:''}</div>
     <div class="foot" style="margin-top:16px"><button class="btn sm" data-act="trade" data-side="buy">매수 기록</button><button class="btn sm" data-act="trade" data-side="sell">매도 기록</button><button class="btn sm ghost" data-act="stockedit">수정</button></div>
     <div class="fld"><span class="l">거래 기록</span>${h.tr.length?`<div class="rows">${[...h.tr].reverse().map(t=>`<button class="row" data-act="tradedel" data-id="${t.id}"><span class="mid"><b>${t.side==='buy'?'매수':'매도'} ${qfmt(t.q)}주</b><span class="num">${t.d} · 단가 ${money(t.p,us)}${t.m?` · ${esc(mname(t.m))}`:''}</span></span><span class="amt num">${won(t.q*t.p*(t.fx||1))}<small>눌러서 삭제</small></span></button>`).join('')}</div>`
       :`<span class="hint">아직 없습니다. 주식을 사거나 팔 때 기록하면 수량과 평균 매입가, 계좌 잔액이 함께 바뀝니다.</span>`}</div>`);
 }
 function stockSheet(id){
-  const s=id?D.stocks.find(x=>x.id===id):{mkt:'KR',code:'',name:'',qty:'',avg:'',manual:''};form={id,mkt:s.mkt};
-  const v=k=>$('#s-'+k)?$('#s-'+k).value:(s[{c:'code',n:'name',q:'qty',a:'avg',m:'manual'}[k]]||'');
-  const draw=()=>{const us=form.mkt==='US',val={c:v('c'),n:v('n'),q:v('q'),a:v('a'),m:v('m')},u=us?'달러':'원';
+  const s=id?D.stocks.find(x=>x.id===id):{mkt:'KR',code:'',name:'',qty:'',avg:'',manual:'',afx:''};form={id,mkt:s.mkt};
+  const v=k=>$('#s-'+k)?$('#s-'+k).value:(s[{c:'code',n:'name',q:'qty',a:'avg',m:'manual',x:'afx'}[k]]||'');
+  const draw=()=>{const us=form.mkt==='US',val={c:v('c'),n:v('n'),q:v('q'),a:v('a'),m:v('m'),x:v('x')},u=us?'달러':'원';
   openSheet(id?'종목 수정':'종목 추가',`
     <div class="seg">${[['KR','국내 주식'],['US','미국 주식']].map(([k,l])=>`<button class="${form.mkt===k?'on':''}" data-act="smkt" data-k="${k}">${l}</button>`).join('')}</div>
     <div class="two"><div class="fld"><label for="s-c">${us?'티커':'종목코드'}</label><input class="inp" id="s-c" value="${esc(val.c)}" placeholder="${us?'예: AAPL':'예: 005930'}" autocapitalize="characters" autocomplete="off" maxlength="8"></div>
     <div class="fld"><label for="s-n">이름 (선택)</label><input class="inp" id="s-n" value="${esc(val.n)}" placeholder="${us?'예: 애플':'예: 삼성전자'}" maxlength="20"></div></div>
     <div class="two"><div class="fld"><label for="s-q">${id?'처음 보유 수량':'보유 수량'}</label><input class="inp num" id="s-q" inputmode="decimal" value="${esc(val.q)}" placeholder="0"></div>
     <div class="fld"><label for="s-a">평균 매입가 (${u})</label><input class="inp num" id="s-a" inputmode="decimal" value="${esc(val.a)}" placeholder="0"></div></div>
+    ${us?`<div class="fld"><label for="s-x">평균 매입 환율 (1달러당 원, 선택)</label><input class="inp num" id="s-x" inputmode="decimal" value="${esc(val.x)}" placeholder="예: 1380"><span class="hint">넣으면 원화 기준 손익에 환율 변동이 포함됩니다. 비워 두면 지금 환율로 계산합니다.</span></div>`:''}
     <div class="fld"><label for="s-m">현재가 직접 입력 (선택, ${u})</label><input class="inp num" id="s-m" inputmode="decimal" value="${esc(val.m)}" placeholder="시세를 받지 못할 때만 사용">
       <span class="hint">${id?'처음 보유 수량은 매수·매도 기록을 더하기 전의 수량입니다. ':''}이름을 비워 두면 시세를 받을 때 자동으로 채워집니다.</span></div>
     <div class="foot">${id?`<button class="btn danger" data-act="stockdel">삭제</button>`:''}<button class="btn" data-act="stocksave">저장</button></div>`)};
@@ -759,7 +760,7 @@ const A={
     if(!form.id&&!qty)return toast('보유 수량을 입력하세요');
     if(!form.id&&live(D.stocks).some(x=>x.code===code))return toast('이미 등록한 종목입니다');
     const o=form.id?D.stocks.find(x=>x.id===form.id):{id:'s-'+uid()};
-    Object.assign(o,{mkt:form.mkt,code,name:$('#s-n').value.trim(),qty,avg,manual:fnum($('#s-m').value)});touch(o);
+    Object.assign(o,{mkt:form.mkt,code,name:$('#s-n').value.trim(),qty,avg,manual:fnum($('#s-m').value),afx:$('#s-x')?fnum($('#s-x').value):0});touch(o);
     if(!form.id)D.stocks.push(o);closeSheet();save();view='stock';render();toast('저장했습니다')},
   stockdel(){if(!confirm('이 종목과 거래 기록을 삭제할까요? 계좌 잔액에 반영된 금액도 되돌아갑니다.'))return;const o=D.stocks.find(x=>x.id===form.id);o.del=1;touch(o);
     D.trades.forEach(t=>{if(t.sid===o.id&&!t.del){t.del=1;touch(t)}});closeSheet();save();render()},
