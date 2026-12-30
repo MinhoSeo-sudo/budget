@@ -195,7 +195,8 @@ h1,h2,h3,p{margin:0}
 #toast{position:fixed;left:50%;bottom:calc(96px + var(--sab));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:99px;font-size:14px;z-index:90;display:none;white-space:nowrap}
 
 /* 주식 */
-.up{color:var(--exp)}.down{color:var(--inc)}
+.up,.row .amt small.up,.row .mid span em.up{color:var(--exp)}.down,.row .amt small.down,.row .mid span em.down{color:var(--inc)}
+.row .amt small.up,.row .amt small.down{font-weight:600}.row .mid span em{font-style:normal}
 .fab{position:fixed;right:16px;bottom:calc(78px + var(--sab));z-index:31;width:56px;height:56px;border-radius:18px;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center;box-shadow:0 8px 20px rgba(15,91,74,.35)}
 .fab svg{width:26px;height:26px}
 .total{font-size:22px;font-weight:800;letter-spacing:-.03em}
@@ -235,7 +236,7 @@ h1,h2,h3,p{margin:0}
 <script>
 'use strict';
 /* ───────── 기본 도구 ───────── */
-const VER='12.30-4';
+const VER='12.30-5';
 const LS='gb.data.v1', LSS='gb.sync.v1', LSP='gb.prices.v1';
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -532,7 +533,7 @@ function vStock(){
   const note=!ss.length?'':PR.t?`${ptime()} 시세 기준${anyUS&&PR.fx?` · 환율 ${fmt(PR.fx)}원`:''}`:(on?'아직 받은 시세가 없습니다. 종목을 등록하고 몇 분 뒤에 반영됩니다.':'GitHub 동기화를 켜면 시세를 자동으로 받습니다. 지금은 입력한 가격으로 계산합니다.');
   const rows=ss.map(s=>{const h=hold(s),us=isUS(s);
     return `<button class="row" data-act="stock" data-id="${s.id}"><span class="ic">${us?'🇺🇸':'🇰🇷'}</span>
-      <span class="mid"><b>${esc(sname(s))}${h.lv?'':'<span class="tag">시세 없음</span>'}</b><span class="num">${qfmt(h.q)}주 · 현재가 ${money(h.price,us)}${h.chg!=null?` (${sgn(h.chg,v=>v.toFixed(2)+'%')})`:''}</span></span>
+      <span class="mid"><b>${esc(sname(s))}${h.lv?'':'<span class="tag">시세 없음</span>'}</b><span class="num">${qfmt(h.q)}주 · 현재가 ${money(h.price,us)}${h.chg!=null?` <em class="${ud(h.chg)}">${sgn(h.chg,v=>v.toFixed(2)+'%')}</em>`:''}</span></span>
       <span class="amt num">${won(h.valK)}<small class="${ud(h.gainK)}">${sgn(h.gainK)} (${sgn(h.rateK,v=>v.toFixed(1)+'%')})</small></span></button>`}).join('');
   return `<section class="card hero2"><p class="small muted">주식 평가액</p><p class="big num">${won(st.v)}</p>
     <div class="grid2"><div><span>평가손익</span><b class="num ${ud(st.gain)}">${sgn(st.gain)}</b></div><div><span>수익률</span><b class="num ${ud(st.gain)}">${sgn(st.rate,v=>v.toFixed(2)+'%')}</b></div>
