@@ -235,6 +235,7 @@ h1,h2,h3,p{margin:0}
 <script>
 'use strict';
 /* ───────── 기본 도구 ───────── */
+const VER='12.30-4';
 const LS='gb.data.v1', LSS='gb.sync.v1', LSP='gb.prices.v1';
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -606,7 +607,8 @@ function vSet(){
     ${syncMsg?`<p class="small ${syncState==='err'?'neg':'muted'}" style="margin-top:10px">${esc(syncMsg)}</p>`:''}</section>
   <section class="card"><div class="sec-h"><h2>내보내기와 백업</h2></div>
     <div class="chips"><button class="chip" data-act="csv">엑셀용 CSV 내려받기</button><button class="chip" data-act="backup">전체 백업 파일 저장</button><button class="chip" data-act="restore">백업 파일 불러오기</button></div>
-    <input type="file" id="file" accept=".json,application/json" hidden></section>`;
+    <input type="file" id="file" accept=".json,application/json" hidden></section>
+  <section class="card"><div class="sec-h" style="margin:0"><div><h2>앱 버전 ${VER}</h2><p class="small muted">화면이 예전 그대로일 때 누르세요. 기록은 지워지지 않습니다.</p></div><button class="link" data-act="update">최신 버전 받기</button></div></section>`;
 }
 
 /* ───────── 시트(입력 폼) ───────── */
@@ -777,7 +779,8 @@ const A={
     live(D.tx).sort((a,b)=>a.d<b.d?-1:1).forEach(x=>rows.push([x.d,{exp:'지출',inc:'수입',tr:'이체'}[x.t],x.t==='tr'?'':cname(x.c),x.a,mname(x.m),x.t==='tr'?mname(x.to):'',x.memo||'']));
     download('가계부_'+today()+'.csv','\ufeff'+rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\r\n'),'text/csv')},
   backup(){download('가계부_백업_'+today()+'.json',JSON.stringify(D),'application/json')},
-  restore(){$('#file').click()}
+  restore(){$('#file').click()},
+  async update(){try{if(window.caches)for(const k of await caches.keys())await caches.delete(k);const r=await navigator.serviceWorker?.getRegistration();if(r)await r.update()}catch(e){}location.replace(location.pathname+'?v='+Date.now())}
 };
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const f=A[el.dataset.act];if(f)f(el,e)});
