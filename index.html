@@ -236,7 +236,7 @@ h1,h2,h3,p{margin:0}
 <script>
 'use strict';
 /* ───────── 기본 도구 ───────── */
-const VER='12.31-2';
+const VER='12.31-3';
 const LS='gb.data.v1', LSS='gb.sync.v1', LSP='gb.prices.v1';
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -295,7 +295,8 @@ function save(sync=true){
 }
 const M=id=>D.methods.find(m=>m.id===id);
 const C=id=>D.cats.find(c=>c.id===id);
-const mname=id=>{const m=M(id);return m?m.name:'삭제된 결제수단'};
+const EXT={id:'ext',name:'외부 (다른 사람)',kind:'ext'};
+const mname=id=>{if(id==='ext')return '외부';const m=M(id);return m?m.name:'삭제된 결제수단'};
 const cname=id=>{const c=C(id);return c?c.name:'미분류'};
 
 function balances(){
@@ -394,7 +395,7 @@ function syncBadge(){
 function txRow(x,showDate){
   const c=C(x.c);
   let title,sub,amt,icon;
-  if(x.t==='tr'){icon='↔️';title=x.memo||'이체';sub=`${mname(x.m)} → ${mname(x.to)}`;amt=`<span class="tr">${fmt(x.a)}원</span>`}
+  if(x.t==='tr'){icon=x.m==='ext'?'📥':x.to==='ext'?'📤':'↔️';title=x.memo||(x.m==='ext'?'받은 이체':x.to==='ext'?'보낸 이체':'이체');sub=`${mname(x.m)} → ${mname(x.to)}`;amt=x.m==='ext'?`<span class="inc">+${fmt(x.a)}원</span>`:x.to==='ext'?`<span class="tr">-${fmt(x.a)}원</span>`:`<span class="tr">${fmt(x.a)}원</span>`}
   else{icon=c?c.icon:'📦';title=x.memo||cname(x.c);sub=`${x.memo?cname(x.c)+' · ':''}${mname(x.m)}`;
     amt=x.t==='inc'?`<span class="inc">+${fmt(x.a)}원</span>`:`-${fmt(x.a)}원`}
   if(showDate)sub=`${+x.d.slice(5,7)}.${+x.d.slice(8)} · ${sub}`;
@@ -624,8 +625,8 @@ const amtInput=(id,v,ph='0')=>`<div class="amount"><input id="${id}" inputmode="
 
 function txSheet(){
   const f=form,isTr=f.t==='tr';
-  const ms=live(D.methods),payMs=f.t==='inc'?ms.filter(m=>m.kind==='cash'||m.kind==='account'):isTr?ms.filter(m=>m.kind==='cash'||m.kind==='account'):ms;
-  const toMs=ms.filter(m=>m.kind!=='check'&&m.id!==f.m);
+  const ms=live(D.methods),payMs=f.t==='inc'?ms.filter(m=>m.kind==='cash'||m.kind==='account'):isTr?[...ms.filter(m=>m.kind==='cash'||m.kind==='account'),EXT]:ms;
+  const toMs=[...ms.filter(m=>m.kind!=='check'&&m.id!==f.m&&(f.m!=='ext'||m.kind!=='credit')),...(f.m==='ext'?[]:[EXT])];
   const cats=live(D.cats).filter(c=>c.type===f.t);
   if(!payMs.find(m=>m.id===f.m))f.m=payMs[0]?payMs[0].id:'';
   if(isTr&&!toMs.find(m=>m.id===f.to))f.to=toMs.find(m=>m.id!==f.m)?.id||'';
@@ -638,10 +639,10 @@ function txSheet(){
     <div class="fld"><label for="f-d">날짜</label><input class="inp" type="date" id="f-d" value="${f.d}"></div>
     ${isTr?`<div class="fld"><span class="l">보내는 곳</span>${chips(payMs,f.m,'fm',o=>esc(o.name))}</div>
       <div class="fld"><span class="l">받는 곳</span>${toMs.length?chips(toMs,f.to,'fto',o=>esc(o.name)):'<span class="hint">받을 계좌나 카드가 없습니다. 설정에서 결제수단을 추가하세요.</span>'}
-      <span class="hint">카드대금 납부는 받는 곳을 신용카드로, 현금 인출은 현금으로 고르면 잔액이 맞습니다.</span></div>`
+      <span class="hint">다른 사람에게 받은 돈은 보내는 곳을 '외부'로, 다른 사람에게 보낸 돈은 받는 곳을 '외부'로 고르세요. 카드대금 납부는 받는 곳을 신용카드로, 현금 인출은 현금으로 고릅니다. 이체는 잔액만 바꾸고 수입·지출 통계에는 들어가지 않습니다.</span></div>`
     :`<div class="fld"><span class="l">항목</span>${chips(cats,f.c,'fc',o=>`${o.icon} ${esc(o.name)}`)}</div>
       <div class="fld"><span class="l">${f.t==='inc'?'받은 곳':'결제수단'}</span>${chips(payMs,f.m,'fm',o=>esc(o.name))}</div>`}
-    <div class="fld"><label for="f-memo">메모</label><input class="inp" id="f-memo" value="${esc(f.memo||'')}" placeholder="${isTr?'예: 12월 카드대금':'예: 학생식당 점심'}" maxlength="60"></div>
+    <div class="fld"><label for="f-memo">메모</label><input class="inp" id="f-memo" value="${esc(f.memo||'')}" placeholder="${isTr?(f.m==='ext'?'예: 저녁값 정산 받음':'예: 12월 카드대금'):'예: 학생식당 점심'}" maxlength="60"></div>
     <div class="foot">${f.id?`<button class="btn danger" data-act="txdel">삭제</button>`:''}<button class="btn" data-act="txsave">저장</button></div>`);
 }
 function readTx(){if(!form)return;form.a=num($('#f-a').value);form.d=$('#f-d').value||form.d;form.memo=$('#f-memo').value.trim()}
