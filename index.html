@@ -236,7 +236,7 @@ h1,h2,h3,p{margin:0}
 <script>
 'use strict';
 /* ───────── 기본 도구 ───────── */
-const VER='12.30-5';
+const VER='12.31-1';
 const LS='gb.data.v1', LSS='gb.sync.v1', LSP='gb.prices.v1';
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -286,6 +286,8 @@ let PR; try{PR=JSON.parse(localStorage.getItem(LSP))}catch(e){}
 PR=Object.assign({t:0,fx:0,p:{}},PR||{});
 let SY; try{SY=JSON.parse(localStorage.getItem(LSS))}catch(e){}
 SY=Object.assign({owner:location.hostname.endsWith('.github.io')?location.hostname.split('.')[0]:'',repo:'budget-data',path:'data.json',token:'',last:0,dirty:false},SY||{});
+if(!SY.owner&&location.hostname.endsWith('.github.io'))SY.owner=location.hostname.split('.')[0];
+if(!SY.repo)SY.repo='budget-data';if(!SY.path)SY.path='data.json';
 const saveSync=()=>{try{localStorage.setItem(LSS,JSON.stringify(SY))}catch(e){}};
 function save(sync=true){
   try{localStorage.setItem(LS,JSON.stringify(D))}catch(e){toast('이 기기에 저장하지 못했습니다')}
