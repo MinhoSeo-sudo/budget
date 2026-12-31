@@ -236,7 +236,7 @@ h1,h2,h3,p{margin:0}
 <script>
 'use strict';
 /* ───────── 기본 도구 ───────── */
-const VER='12.31-1';
+const VER='12.31-2';
 const LS='gb.data.v1', LSS='gb.sync.v1', LSP='gb.prices.v1';
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -300,13 +300,15 @@ const cname=id=>{const c=C(id);return c?c.name:'미분류'};
 
 function balances(){
   const t=today(),b={};
-  live(D.methods).forEach(m=>b[m.id]=(m.kind==='cash'||m.kind==='account')?(+m.init||0):0);
+  live(D.methods).forEach(m=>b[m.id]=(m.kind==='cash'||m.kind==='account')?(m.baseAt?+m.base||0:+m.init||0):0);
+  /* 잔액을 맞춘 계좌·현금은 그 시점 뒤의 내역만 더한다 (이전 내역은 이미 반영된 것으로 본다) */
+  const cnt=(k,x)=>{const m=M(k);if(!m.baseAt)return true;if(x.d!==m.baseD)return x.d>m.baseD;return (x.cr||x.u||0)>m.baseAt};
   const tgt=id=>{const m=M(id);if(!m||m.del)return null;if(m.kind==='check')return (m.link&&b[m.link]!==undefined)?m.link:null;return id};
   for(const x of D.tx){ if(x.del||x.d>t)continue;
-    if(x.t==='tr'){const f=tgt(x.m),o=tgt(x.to);if(f)b[f]-=x.a;if(o)b[o]+=x.a}
-    else{const k=tgt(x.m);if(k)b[k]+=(x.t==='inc'?x.a:-x.a)}
+    if(x.t==='tr'){const f=tgt(x.m),o=tgt(x.to);if(f&&cnt(f,x))b[f]-=x.a;if(o&&cnt(o,x))b[o]+=x.a}
+    else{const k=tgt(x.m);if(k&&cnt(k,x))b[k]+=(x.t==='inc'?x.a:-x.a)}
   }
-  for(const x of D.trades){ if(x.del||x.d>t||!x.m)continue;const k=tgt(x.m);if(k)b[k]+=(x.side==='buy'?-1:1)*Math.round(x.q*x.p*(x.fx||1)) }
+  for(const x of D.trades){ if(x.del||x.d>t||!x.m)continue;const k=tgt(x.m);if(k&&cnt(k,x))b[k]+=(x.side==='buy'?-1:1)*Math.round(x.q*x.p*(x.fx||1)) }
   return b;
 }
 /* 주식: 처음 보유분에 매수·매도 기록을 더해 수량과 평균 매입가를 계산한다 */
@@ -339,7 +341,7 @@ function runRecurring(){
     for(let ym=r.start;ym<=nowYm;ym=addMonth(ym,1)){
       const d=`${ym}-${pad(Math.min(r.day,daysIn(ym)))}`,id=`r-${r.id}-${ym}`;
       if(d>t||ids.has(id))continue;
-      D.tx.push({id,d,t:r.t,a:r.a,c:r.c,m:r.m,memo:r.name,rid:r.id,u:Date.now()});ids.add(id);n++;
+      D.tx.push({id,d,t:r.t,a:r.a,c:r.c,m:r.m,memo:r.name,rid:r.id,u:Date.now(),cr:Date.now()});ids.add(id);n++;
     }
   }
   if(n)save();
@@ -650,13 +652,13 @@ function newTx(d){
 }
 
 function methodSheet(id){
-  const m=id?M(id):{kind:'credit',name:'',init:0,link:'',payDay:''};form={kind:m.kind,id};
+  const m=id?M(id):{kind:'credit',name:'',init:0,link:'',payDay:''};form={kind:m.kind,id};{const c=id?Math.round(balances()[id]||0):0;form.curS=c?fmt(c):''}
   const accs=live(D.methods).filter(x=>x.kind==='account');
   const draw=()=>{const k=form.kind,name=$('#m-n')?$('#m-n').value:m.name;
   openSheet(id?'결제수단 수정':'결제수단 추가',`
     <div class="seg">${Object.entries(KIND).map(([k2,l])=>`<button class="${k===k2?'on':''}" data-act="mkind" data-k="${k2}">${l}</button>`).join('')}</div>
     <div class="fld"><label for="m-n">이름</label><input class="inp" id="m-n" value="${esc(name)}" placeholder="${k==='credit'?'예: 현대카드':k==='check'?'예: 토스 체크카드':k==='account'?'예: 신한 주거래':'예: 지갑'}" maxlength="20"></div>
-    ${k==='cash'||k==='account'?`<div class="fld"><label for="m-i">시작 잔액</label><div class="line" style="display:flex;gap:8px;align-items:center"><input class="inp num" id="m-i" inputmode="numeric" data-money value="${m.init?fmt(m.init):''}" placeholder="0"><span>원</span></div><span class="hint">가계부를 쓰기 시작하는 시점에 들어 있는 금액입니다.</span></div>`:''}
+    ${k==='cash'||k==='account'?`<div class="fld"><label for="m-i">현재 잔액</label><div class="line" style="display:flex;gap:8px;align-items:center"><input class="inp num" id="m-i" inputmode="numeric" data-money value="${$('#m-i')?$('#m-i').value:form.curS}" placeholder="0"><span>원</span></div><span class="hint">지금 실제로 들어 있는 금액으로 고치면, 고친 시점 이후에 입력한 내역만 잔액에 더하고 뺍니다. 이전 내역은 통계에 그대로 남습니다.${m.baseAt?` 마지막으로 맞춘 날 ${+m.baseD.slice(5,7)}월 ${+m.baseD.slice(8)}일.`:''}</span></div>`:''}
     ${k==='check'?`<div class="fld"><label for="m-l">출금 계좌</label><select class="inp" id="m-l"><option value="">연결 안 함</option>${accs.map(a=>`<option value="${a.id}" ${m.link===a.id?'selected':''}>${esc(a.name)}</option>`).join('')}</select><span class="hint">연결하면 이 카드로 쓴 금액이 해당 계좌 잔액에서 빠집니다.</span></div>`:''}
     ${k==='credit'?`<div class="fld"><label for="m-p">결제일</label><select class="inp" id="m-p"><option value="">정하지 않음</option>${Array.from({length:31},(_,i)=>`<option value="${i+1}" ${+m.payDay===i+1?'selected':''}>매월 ${i+1}일</option>`).join('')}</select></div>`:''}
     <div class="foot">${id?`<button class="btn danger" data-act="mdel">삭제</button>`:''}<button class="btn" data-act="msave">저장</button></div>`)};
@@ -716,7 +718,7 @@ const A={
     if(f.t==='tr'){if(!f.to)return toast('받는 곳을 고르세요')}else if(!f.c)return toast('항목을 고르세요');
     const rec={t:f.t,a:f.a,d:f.d,m:f.m,memo:f.memo};if(f.t==='tr')rec.to=f.to;else rec.c=f.c;
     if(f.id){const x=D.tx.find(t=>t.id===f.id);delete x.c;delete x.to;Object.assign(x,rec);touch(x)}
-    else D.tx.push(touch({id:uid(),...rec}));
+    else D.tx.push(touch({id:uid(),cr:Date.now(),...rec}));
     if(!f.d.startsWith(cur)){cur=f.d.slice(0,7)}selDay=f.d;
     const was=!!f.id;closeSheet();save();render();toast(was?'수정했습니다':'저장했습니다')},
   txdel(){if(!confirm('이 내역을 삭제할까요?'))return;const x=D.tx.find(t=>t.id===form.id);x.del=1;touch(x);closeSheet();save();render();toast('삭제했습니다')},
@@ -731,7 +733,8 @@ const A={
   mkind(el){form.kind=el.dataset.k;form.draw()},
   msave(){const name=$('#m-n').value.trim();if(!name)return toast('이름을 입력하세요');
     const k=form.kind,o=form.id?M(form.id):{id:'m-'+uid()};
-    Object.assign(o,{name,kind:k,init:$('#m-i')?num($('#m-i').value):0,link:$('#m-l')?$('#m-l').value:'',payDay:$('#m-p')?+$('#m-p').value||'':''});touch(o);
+    if($('#m-i')){const v=num($('#m-i').value);if(!form.id||$('#m-i').value!==form.curS||!(o.kind==='cash'||o.kind==='account')){o.base=v;o.baseD=today();o.baseAt=Date.now()}}
+    Object.assign(o,{name,kind:k,link:$('#m-l')?$('#m-l').value:'',payDay:$('#m-p')?+$('#m-p').value||'':''});touch(o);
     if(!form.id)D.methods.push(o);closeSheet();save();render();toast('저장했습니다')},
   mdel(){if(live(D.methods).length<=1)return toast('결제수단은 하나 이상 있어야 합니다');
     if(!confirm('이 결제수단을 삭제할까요? 이미 기록한 내역은 남습니다.'))return;const o=M(form.id);o.del=1;touch(o);closeSheet();save();render()},
@@ -776,7 +779,7 @@ const A={
     if(!q)return toast('수량을 입력하세요');if(!p)return toast('단가를 입력하세요');
     if(isUS(s)&&f.m&&!fx)return toast('환율을 입력하세요');
     if(f.side==='sell'&&q>hold(s).q+1e-9)return toast('보유 수량보다 많이 팔 수 없습니다');
-    D.trades.push(touch({id:'t-'+uid(),sid:f.sid,side:f.side,d:f.d,q,p,fx:fx||1,m:f.m}));const sid=f.sid;closeSheet();save();render();stockDetail(sid);toast('기록했습니다')},
+    D.trades.push(touch({id:'t-'+uid(),cr:Date.now(),sid:f.sid,side:f.side,d:f.d,q,p,fx:fx||1,m:f.m}));const sid=f.sid;closeSheet();save();render();stockDetail(sid);toast('기록했습니다')},
   tradedel(el){if(!confirm('이 거래 기록을 삭제할까요?'))return;const t=D.trades.find(x=>x.id===el.dataset.id);t.del=1;touch(t);const sid=form.sid;save();render();stockDetail(sid)},
   csv(){const rows=[['날짜','구분','항목','금액','결제수단','받는 곳','메모']];
     live(D.tx).sort((a,b)=>a.d<b.d?-1:1).forEach(x=>rows.push([x.d,{exp:'지출',inc:'수입',tr:'이체'}[x.t],x.t==='tr'?'':cname(x.c),x.a,mname(x.m),x.t==='tr'?mname(x.to):'',x.memo||'']));
